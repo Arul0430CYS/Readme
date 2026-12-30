@@ -1,0 +1,129 @@
+                                        BB-Meth
+
+1)Identifying the scope
+
+     1 Identify in-scope domains
+     2 out of scope
+    make list of domain in the text file and important points about the target
+         -->text to domain (https://rakko. tools/en/tools/domain-extractor)
+         -->making the sepetate dir
+          
+          mkdir -p ~/bugbounty/skinclub-bugbounty
+          cd ~/bugbounty/skinclub-bugbounty
+     
+       --> Adding scope and key points
+
+2)Asset Discovery
+    --> subdomains, APIs, applications, and IP addresses
+    
+     subdomain enumeration:
+          subfinder
+                subfinder -d example.com -all -silent -o recon-subdomains.txt
+          Amass
+               amass enum -passive -d example.com \-o recon/subdomains/amass.txt
+         Merge result
+                cat recon/subdomains/ *. txt | sort -u > recon/subdomains/all-subdomains.txt
+
+         Filtering
+               sort -u recon-subdomains. txt > unique-subdomains.txt
+         
+         Resolve discovered domains:
+                   dnsx -l recon/subdomains/all-subdomains.txt -a -aaaa -cname -resp -o recon/dns/dns-results.txt
+
+                 Check only A records:
+                   dnsx -l recon/subdomains/all-subdomains.txt -a -resp-only  -o recon/dns/a-records.txt
+
+                  Check CNAME records:
+                    dnsx -l recon/subdomains/all-subdomains.txt -cname -resp  -o recon/dns/cname-records.txt      
+                 
+         
+
+
+Merge historical URLs:
+cat recon/urls/*.txt | sort -u > recon/urls/all-historical-urls.txt
+
+Find potentially interesting URLs:
+grep -Ei 'api|admin|login|upload|reset|export|download' recon/urls/all-historical-urls.txt > recon/urls/interesting-urls.txt
+
+   
+3)Enumeration 
+         Katana – Web crawling
+                 katana -u https://example.com -d 3 -jc -kf all \-o enumeration/endpoints/katana.txt  
+         Hakrawler
+                  echo https://example.com | hakrawler -depth 3 \> enumeration/endpoints/hakrawler.txt
+        Merge results:
+              cat enumeration/endpoints/*.txt | sort -u \> enumeration/endpoints/all-endpoints.txt
+        Identify interesting endpoints:
+               grep -Ei 'api|admin|login|register|upload|download|reset|profile|search' \enumeration/endpoints/all-endpoints.txt \> enumeration/endpoints/interesting-endpoints.txt  
+               
+      Historical URL discovery
+     Tools: Waybackurls, GAU
+
+     Install:
+            go install github.com/tomnomnom/waybackurls@latest
+            go install github.com/lc/gau/v2/cmd/gau@latest
+
+                       Add Go binaries to PATH:
+                       export PATH=$PATH:$(go env GOPATH)/bin
+
+           Waybackurls
+echo example.com | waybackurls \
+> recon/urls/wayback-urls.txt
+
+GAU
+gau example.com \
+> recon/urls/gau-urls.txt
+         
+        
+               
+        Directory and File Discovery
+          Tools: FFUF, Gobuster
+                 ffuf -u https://example.com/FUZZ \-w /usr/share/wordlists/dirb/common.txt \-mc 200,204,301,302,307,401,403 \-of json \-o enumeration/directories/ffuf.json
+                gobuster dir \-u https://example.com \-w /usr/share/wordlists/dirb/common.txt \-o enumeration/directories/gobuster.txt
+        
+        JavaScript File Enumeration
+        
+        grep -Ei '\.js([?#]|$)' \enumeration/endpoints/all-endpoints.txt \> enumeration/javascript/js-files.txt           
+     Search for API endpoints and interesting strings:
+       grep -RniE 'api/|graphql|/admin|/login|/v[0-9]+/' \
+enumeration/javascript/files/ \
+> enumeration/javascript/interesting-strings.txt   
+
+API Enumeration
+      grep -Ei '/api/|graphql|/rest/|/oauth/' \
+enumeration/endpoints/all-endpoints.txt \
+> enumeration/api/api-endpoints.txt
+
+
+ Live host discovery
+              httpx -l subdomains.txt -sc -title -tech-detect -o live.txt
+                         or
+              httpx -l scope/approved-domains.txt \-sc -title -tech-detect -o recon/live-hosts.txt
+                          or 
+              httpx -l recon/subdomains/all-subdomains.txt -sc -title -tech-detect -location -o recon/live-hosts/live-hosts.txt
+       Detailed scan 
+             httpx -l recon/subdomains/all-subdomains.txt -sc -title -tech-detect -server -ip -follow-redirects -o detailed-live hosts.txt  
+             
+  Port scanning       
+         
+         nmap -sV -sC -T3 -iL approved-hosts.txt -oN nmap-results.txt    
+         
+Technology detection
+       whatweb 
+         whatweb https://example.com
+         
+      script command
+                 awk '{print $1}' recon/live-hosts/live-hosts.txt |
+while read url; do
+    whatweb "$url"
+done > recon/technology/whatweb-results.txt     
+
+
+Wappalyzer
+  Use it to inspect:
+- CMS
+- JavaScript frameworks
+- Web servers
+- Analytics
+- Programming languages
+- Security technologies
